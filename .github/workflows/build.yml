@@ -49,23 +49,15 @@ jobs:
           insecure_skip_tls_verify: true
           namespace: ${{ env.OPENSHIFT_NAMESPACE }}
 
-      - name: Create Secrets in OpenShift Namespace
+      - name: Run Deployment Script
+        env:
+          ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+          APIM_NAME: ${{ env.APIM_NAME }}
+          OPENSHIFT_NAMESPACE: ${{ env.OPENSHIFT_NAMESPACE }}
+          OPENSHIFT_SERVER: ${{ env.OPENSHIFT_SERVER }}
+          JFROG_USER: ${{ secrets.JFROG_USER }}
+          JFROG_TOKEN: ${{ secrets.JFROG_TOKEN }}
         run: |
-          echo "Setting up Artifactory & Dynatrace secrets in OpenShift..."
-          oc create secret generic artifactory-credentials \
-            --from-literal=username="${{ secrets.JFROG_USER }}" \
-            --from-literal=password="${{ secrets.JFROG_TOKEN }}" \
-            --dry-run=client -o yaml | oc apply -f -
+          chmod +x ./deploy.sh
+          ./deploy.sh
 
-      - name: Deploy Dynatrace OneAgent DaemonSet / Operator on OpenShift
-        run: |
-          echo "Deploying Dynatrace Linux OneAgent to OpenShift namespace: ${{ env.OPENSHIFT_NAMESPACE }}"
-          oc apply -f manifests/dynatrace-oneagent.yaml
-
-      - name: Verify OneAgent Deployment & APIM Gateway Health
-        run: |
-          echo "Checking OneAgent DaemonSet Rollout Status..."
-          oc rollout status daemonset/dynatrace-oneagent -n ${{ env.OPENSHIFT_NAMESPACE }} --timeout=300s
-
-          echo "Verifying APIM Self-Hosted Gateway pods for ${{ env.APIM_NAME }}..."
-          oc get pods -n ${{ env.OPENSHIFT_NAMESPACE }} -l app=${{ env.APIM_NAME }}
