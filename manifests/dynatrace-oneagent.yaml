@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dynatrace-oneagent
+  namespace: apim-gateway-dev
+  labels:
+    app.kubernetes.io/name: dynatrace-oneagent
+spec:
+  selector:
+    matchLabels:
+      name: dynatrace-oneagent
+  template:
+    metadata:
+      labels:
+        name: dynatrace-oneagent
+    spec:
+      hostPID: true
+      hostIPC: true
+      hostNetwork: true
+      serviceAccountName: dynatrace-oneagent-sa
+      containers:
+        - name: dynatrace-oneagent
+          image: artifactory.yourdomain.com/dynatrace-docker-local/oneagent:latest
+          imagePullPolicy: Always
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          volumeMounts:
+            - name: host-root
+              mountPath: /mnt/root
+      volumes:
+        - name: host-root
+          hostPath:
+            path: /
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dynatrace-oneagent-sa
+  namespace: apim-gateway-dev

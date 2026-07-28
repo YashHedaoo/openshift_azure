@@ -1,0 +1,71 @@
+name: Deploy Linux OneAgent to OpenShift APIM Self-Hosted Gateway
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target Environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - qa
+          - prod
+      apim_name:
+        description: 'APIM Instance Name (Optional - overrides default variable)'
+        required: false
+        type: string
+
+env:
+  APIM_NAME: ${{ inputs.apim_name || vars.APIM_NAME || format('apim-aep-{0}-use2-001', inputs.environment || 'dev') }}
+  OPENSHIFT_SERVER: ${{ vars.OPENSHIFT_SERVER || 'https://api.openshift.yourdomain.com:6443' }}
+  OPENSHIFT_NAMESPACE: ${{ format('apim-gateway-{0}', inputs.environment || 'dev') }}
+  JFROG_URL: "https://artifactory.yourdomain.com/artifactory"
+  ONEAGENT_FILE_URL: "https://artifactory.yourdomain.com/artifactory/generic-local-repo/dynatrace/linux/Dynatrace-OneAgent-Linux.sh"
+
+jobs:
+  deploy-oneagent-openshift:
+    name: Deploy Dynatrace Linux OneAgent to OpenShift
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install OpenShift CLI (oc)
+        uses: redhat-actions/openshift-tools-installer@v1
+        with:
+          oc: 'latest'
+
+      - name: Authenticate to OpenShift Cluster
+        uses: redhat-actions/oc-login@v1
+        with:
+          openshift_server_url: ${{ env.OPENSHIFT_SERVER }}
+          openshift_token: ${{ secrets.OPENSHIFT_TOKEN }}
+          insecure_skip_tls_verify: true
+          namespace: ${{ env.OPENSHIFT_NAMESPACE }}
+
+      - name: Create Secrets in OpenShift Namespace
+        run: |
+          echo "Setting up Artifactory & Dynatrace secrets in OpenShift..."
+          oc create secret generic artifactory-credentials \
+            --from-literal=username="${{ secrets.JFROG_USER }}" \
+            --from-literal=password="${{ secrets.JFROG_TOKEN }}" \
+            --dry-run=client -o yaml | oc apply -f -
+
+      - name: Deploy Dynatrace OneAgent DaemonSet / Operator on OpenShift
+        run: |
+          echo "Deploying Dynatrace Linux OneAgent to OpenShift namespace: ${{ env.OPENSHIFT_NAMESPACE }}"
+          oc apply -f manifests/dynatrace-oneagent.yaml
+
+      - name: Verify OneAgent Deployment & APIM Gateway Health
+        run: |
+          echo "Checking OneAgent DaemonSet Rollout Status..."
+          oc rollout status daemonset/dynatrace-oneagent -n ${{ env.OPENSHIFT_NAMESPACE }} --timeout=300s
+
+          echo "Verifying APIM Self-Hosted Gateway pods for ${{ env.APIM_NAME }}..."
+          oc get pods -n ${{ env.OPENSHIFT_NAMESPACE }} -l app=${{ env.APIM_NAME }}
