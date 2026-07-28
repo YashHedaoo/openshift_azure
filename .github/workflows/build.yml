@@ -1,4 +1,4 @@
-name: Deploy Linux OneAgent to OpenShift APIM Self-Hosted Gateway
+name: Deploy Linux OneAgent to OpenShift
 
 on:
   push:
@@ -15,17 +15,21 @@ on:
           - dev
           - qa
           - prod
-      apim_name:
-        description: 'APIM Instance Name (Optional - overrides default variable)'
+      namespace:
+        description: 'Target OpenShift Namespace (Optional - overrides default variable)'
+        required: false
+        type: string
+      app_name:
+        description: 'Application Name (Optional - overrides default variable)'
         required: false
         type: string
 
 env:
-  APIM_NAME: ${{ inputs.apim_name || vars.APIM_NAME || format('apim-aep-{0}-use2-001', inputs.environment || 'dev') }}
-  OPENSHIFT_SERVER: ${{ vars.OPENSHIFT_SERVER || 'https://api.openshift.yourdomain.com:6443' }}
-  OPENSHIFT_NAMESPACE: ${{ format('apim-gateway-{0}', inputs.environment || 'dev') }}
-  JFROG_URL: "https://artifactory.yourdomain.com/artifactory"
-  ONEAGENT_FILE_URL: "https://artifactory.yourdomain.com/artifactory/generic-local-repo/dynatrace/linux/Dynatrace-OneAgent-Linux.sh"
+  APP_NAME: ${{ inputs.app_name || vars.APP_NAME || '' }}
+  OPENSHIFT_SERVER: ${{ vars.OPENSHIFT_SERVER || '' }}
+  OPENSHIFT_NAMESPACE: ${{ inputs.namespace || vars.OPENSHIFT_NAMESPACE || '' }}
+  JFROG_URL: ${{ vars.JFROG_URL || '' }}
+  ONEAGENT_FILE_URL: ${{ vars.ONEAGENT_FILE_URL || '' }}
 
 jobs:
   deploy-oneagent-openshift:
@@ -52,12 +56,14 @@ jobs:
       - name: Run Deployment Script
         env:
           ENVIRONMENT: ${{ inputs.environment || 'dev' }}
-          APIM_NAME: ${{ env.APIM_NAME }}
+          APP_NAME: ${{ env.APP_NAME }}
           OPENSHIFT_NAMESPACE: ${{ env.OPENSHIFT_NAMESPACE }}
           OPENSHIFT_SERVER: ${{ env.OPENSHIFT_SERVER }}
+          JFROG_URL: ${{ env.JFROG_URL }}
+          ONEAGENT_FILE_URL: ${{ env.ONEAGENT_FILE_URL }}
           JFROG_USER: ${{ secrets.JFROG_USER }}
           JFROG_TOKEN: ${{ secrets.JFROG_TOKEN }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
         run: |
           chmod +x ./deploy.sh
           ./deploy.sh
-
